@@ -59,6 +59,16 @@ The UI only depends on the object returned by `MockData.getQuote(symbol)` in
 Because every component reads from that one shape, the rest of the app stays
 unchanged.
 
+### API key storage
+
+Enter your key via the ⚙ button. The settings form is structured like a login
+form (label + password field with `autocomplete` hints), so on **Safari** your
+browser offers to save it in **Apple Passwords** (synced via iCloud Keychain)
+and autofills it on return visits. A copy is also kept in `localStorage` for
+convenience, so it works without re-autofilling. The key is never committed or
+uploaded anywhere except to Alpha Vantage when fetching quotes. Other browsers
+(Chrome/Firefox) offer the same save/autofill via their own password managers.
+
 ## Features
 
 - Add / remove tickers; watchlist persisted in `localStorage`

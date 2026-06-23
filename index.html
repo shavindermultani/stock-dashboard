@@ -33,11 +33,17 @@
       <p class="settings-help">
         Free key from
         <a href="https://www.alphavantage.co/support/#api-key" target="_blank" rel="noopener">alphavantage.co</a>.
-        Stored only in this browser — never uploaded or committed. Leave blank to use demo data.
-        Free tier is limited (~25 requests/day), so data is cached; use ⟳ to force a refresh.
+        On Safari, your browser will offer to <strong>save this in Apple Passwords</strong> (synced
+        via iCloud Keychain) and autofill it next time. A copy is also remembered in this browser so
+        it just works. Leave blank to use demo data. Free tier is limited (~25 requests/day), so
+        data is cached; use ⟳ to force a refresh.
       </p>
-      <form id="apikey-form" class="apikey-form" autocomplete="off">
-        <input id="apikey-input" type="password" placeholder="Paste API key" aria-label="API key" />
+      <!-- Structured like a login form so password managers (Apple Passwords) save & autofill it. -->
+      <form id="apikey-form" class="apikey-form" autocomplete="on">
+        <input id="apikey-user" type="text" name="username" autocomplete="username"
+               placeholder="Label (e.g. alphavantage)" aria-label="Key label" />
+        <input id="apikey-input" type="password" name="password" autocomplete="current-password"
+               placeholder="Paste API key" aria-label="Alpha Vantage API key" />
         <button type="submit" class="btn btn-primary">Save</button>
         <button type="button" id="apikey-clear" class="btn">Use demo data</button>
       </form>

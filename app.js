@@ -9,6 +9,8 @@
 
   const STORAGE_KEY = "watchlist.tickers.v1";
   const THEME_KEY = "watchlist.theme.v1";
+  const LABEL_KEY = "watchlist.apikey.label.v1"; // username for the Apple Passwords entry
+  const DEFAULT_LABEL = "alphavantage";
   const DEFAULT_TICKERS = ["AAPL", "NVDA", "MSFT", "TSLA"];
 
   const els = {
@@ -22,6 +24,7 @@
     settingsBtn: document.getElementById("settings-btn"),
     settingsPanel: document.getElementById("settings-panel"),
     apikeyForm: document.getElementById("apikey-form"),
+    apikeyUser: document.getElementById("apikey-user"),
     apikeyInput: document.getElementById("apikey-input"),
     apikeyClear: document.getElementById("apikey-clear"),
     modeBadge: document.getElementById("mode-badge"),
@@ -345,13 +348,16 @@
     const willShow = els.settingsPanel.hidden;
     els.settingsPanel.hidden = !willShow;
     if (willShow) {
+      els.apikeyUser.value = localStorage.getItem(LABEL_KEY) || DEFAULT_LABEL;
       els.apikeyInput.value = DataSource.getApiKey();
+      // Focus the key field so Safari surfaces the Apple Passwords autofill suggestion.
       els.apikeyInput.focus();
     }
   });
 
   els.apikeyForm.addEventListener("submit", (e) => {
     e.preventDefault();
+    localStorage.setItem(LABEL_KEY, (els.apikeyUser.value || DEFAULT_LABEL).trim());
     DataSource.setApiKey(els.apikeyInput.value);
     DataSource.clearCache();
     els.settingsPanel.hidden = true;
