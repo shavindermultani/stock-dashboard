@@ -13,7 +13,7 @@
     <div class="brand">
       <span class="brand-dot"></span>
       <h1>Watchlist</h1>
-      <span class="badge" title="Prices are simulated for demo purposes">DEMO DATA</span>
+      <span class="badge" id="mode-badge" title="Data source">DEMO DATA</span>
     </div>
     <div class="topbar-actions">
       <form id="add-form" class="add-form" autocomplete="off">
@@ -21,9 +21,28 @@
                maxlength="6" aria-label="Ticker symbol" />
         <button type="submit" class="btn btn-primary">Add</button>
       </form>
+      <button id="refresh-btn" class="btn btn-icon" title="Refresh data (clears cache)" aria-label="Refresh data">⟳</button>
+      <button id="settings-btn" class="btn btn-icon" title="Data settings" aria-label="Data settings">⚙</button>
       <button id="theme-toggle" class="btn btn-icon" title="Toggle theme" aria-label="Toggle theme">◐</button>
     </div>
   </header>
+
+  <div id="settings-panel" class="settings-panel" hidden>
+    <div class="settings-inner">
+      <label class="settings-label" for="apikey-input">Alpha Vantage API key</label>
+      <p class="settings-help">
+        Free key from
+        <a href="https://www.alphavantage.co/support/#api-key" target="_blank" rel="noopener">alphavantage.co</a>.
+        Stored only in this browser — never uploaded or committed. Leave blank to use demo data.
+        Free tier is limited (~25 requests/day), so data is cached; use ⟳ to force a refresh.
+      </p>
+      <form id="apikey-form" class="apikey-form" autocomplete="off">
+        <input id="apikey-input" type="password" placeholder="Paste API key" aria-label="API key" />
+        <button type="submit" class="btn btn-primary">Save</button>
+        <button type="button" id="apikey-clear" class="btn">Use demo data</button>
+      </form>
+    </div>
+  </div>
 
   <main>
     <div id="stack" class="stack" aria-live="polite"></div>
@@ -37,10 +56,11 @@
   </main>
 
   <footer class="footer">
-    <span>Prices are randomly simulated — not real market data.</span>
+    <span id="footer-note">Prices are randomly simulated — not real market data.</span>
   </footer>
 
   <script src="mock-data.js"></script>
+  <script src="data-source.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

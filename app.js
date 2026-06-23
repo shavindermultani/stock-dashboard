@@ -1,6 +1,8 @@
 /*
  * app.js — watchlist state, rendering, charts. Each symbol renders as a full
- * section (chart + data table + news) in a vertical stack. No click-to-reveal.
+ * section (chart + data table + news) in a vertical stack. Data comes from
+ * DataSource.getQuote (async): live Alpha Vantage when a key is set, otherwise
+ * deterministic mock. Sections render a shell immediately, then fill in.
  */
 (function () {
   "use strict";
@@ -16,11 +18,19 @@
     form: document.getElementById("add-form"),
     input: document.getElementById("ticker-input"),
     themeToggle: document.getElementById("theme-toggle"),
+    refreshBtn: document.getElementById("refresh-btn"),
+    settingsBtn: document.getElementById("settings-btn"),
+    settingsPanel: document.getElementById("settings-panel"),
+    apikeyForm: document.getElementById("apikey-form"),
+    apikeyInput: document.getElementById("apikey-input"),
+    apikeyClear: document.getElementById("apikey-clear"),
+    modeBadge: document.getElementById("mode-badge"),
+    footerNote: document.getElementById("footer-note"),
   };
 
   let tickers = loadTickers();
-  // per-symbol chart range (days). Default ~3 months.
-  const ranges = {};
+  const ranges = {};        // per-symbol chart range (days)
+  const sectionData = {};   // per-symbol latest quote (for range redraws)
 
   /* ---------- persistence ---------- */
   function loadTickers() {
@@ -35,6 +45,7 @@
   }
 
   /* ---------- formatting ---------- */
+  const dash = (v, fn) => (v == null || Number.isNaN(v) ? "—" : fn(v));
   const fmtPrice = (n) =>
     "$" + n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const fmtSigned = (n) => (n >= 0 ? "+" : "") + n.toFixed(2);
@@ -79,7 +90,6 @@
     const lastY = pad + (h - pad * 2) * (1 - (values[values.length - 1] - min) / range);
     const gid = "g" + Math.random().toString(36).slice(2, 8);
     const area = line + ` L ${lastX.toFixed(1)} ${h} L ${pad} ${h} Z`;
-    // light horizontal gridlines
     const lines = [0.25, 0.5, 0.75]
       .map((f) => {
         const y = (pad + (h - pad * 2) * f).toFixed(1);
@@ -109,58 +119,93 @@
   /* ---------- rendering ---------- */
   function render() {
     els.stack.innerHTML = "";
+    updateModeChrome();
     if (tickers.length === 0) {
       els.empty.hidden = false;
       renderSuggestions();
       return;
     }
     els.empty.hidden = true;
-    tickers.forEach((t) => els.stack.appendChild(renderSection(t)));
+    tickers.forEach((sym) => {
+      const el = buildShell(sym);
+      els.stack.appendChild(el);
+      fillSection(el, sym); // async; not awaited so sections load independently
+    });
   }
 
-  function renderSection(symbol) {
-    const q = MockData.getQuote(symbol);
+  function buildShell(symbol) {
+    const section = document.createElement("section");
+    section.className = "stock loading";
+    section.dataset.symbol = symbol;
+    section.innerHTML = `
+      <div class="stock-head">
+        <div class="stock-id">
+          <h2 class="stock-sym">${symbol}</h2>
+          <span class="stock-name">Loading…</span>
+        </div>
+        <button class="stock-remove btn btn-icon" title="Remove ${symbol}" aria-label="Remove ${symbol}">✕</button>
+      </div>
+      <div class="chart-host"><div class="loading-row">Fetching data…</div></div>`;
+    section.querySelector(".stock-remove").addEventListener("click", () => removeTicker(symbol));
+    return section;
+  }
+
+  async function fillSection(el, symbol) {
+    let q;
+    try {
+      q = await DataSource.getQuote(symbol);
+    } catch (e) {
+      el.querySelector(".chart-host").innerHTML =
+        `<div class="loading-row error">Could not load ${symbol}.</div>`;
+      return;
+    }
+    if (!el.isConnected) return; // removed while loading
+    sectionData[symbol] = q;
+    el.classList.remove("loading");
+    el.innerHTML = sectionHTML(symbol, q);
+    wireSection(el, symbol);
+  }
+
+  function sectionHTML(symbol, q) {
     const up = q.changePct >= 0;
     if (!(symbol in ranges)) ranges[symbol] = 90;
 
-    const section = document.createElement("section");
-    section.className = "stock";
-    section.dataset.symbol = symbol;
-
     const rows = [
-      ["Open", fmtPrice(q.open)],
-      ["Day range", `${fmtPrice(q.dayLow)} – ${fmtPrice(q.dayHigh)}`],
-      ["52-wk range", `${fmtPrice(q.week52Low)} – ${fmtPrice(q.week52High)}`],
-      ["Volume", fmtVol(q.volume)],
-      ["Market cap", fmtBig(q.marketCap)],
-      ["P/E ratio", String(q.peRatio)],
-      ["Div. yield", q.divYield > 0 ? q.divYield.toFixed(2) + "%" : "—"],
-      ["Sector", q.sector],
+      ["Open", dash(q.open, fmtPrice)],
+      ["Day range", q.dayLow != null && q.dayHigh != null ? `${fmtPrice(q.dayLow)} – ${fmtPrice(q.dayHigh)}` : "—"],
+      ["52-wk range", q.week52Low != null && q.week52High != null ? `${fmtPrice(q.week52Low)} – ${fmtPrice(q.week52High)}` : "—"],
+      ["Volume", dash(q.volume, fmtVol)],
+      ["Market cap", dash(q.marketCap, fmtBig)],
+      ["P/E ratio", dash(q.peRatio, (v) => v.toFixed(2))],
+      ["Div. yield", q.divYield != null && q.divYield > 0 ? q.divYield.toFixed(2) + "%" : "—"],
+      ["Sector", q.sector || "—"],
     ];
-    const tableRows = rows
-      .map((r) => `<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`)
-      .join("");
+    const tableRows = rows.map((r) => `<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join("");
 
-    const newsItems = q.news
+    const newsItems = (q.news || [])
       .map(
         (n) => `<li class="news-item">
           <span class="news-dot ${n.sentiment}"></span>
           <div>
-            <div class="news-headline">${n.headline}</div>
-            <div class="news-meta">${n.source} · ${n.time}</div>
+            <div class="news-headline">${escapeHtml(n.headline)}</div>
+            <div class="news-meta">${escapeHtml(n.source || "")}${n.time ? " · " + n.time : ""}</div>
           </div>
         </li>`
       )
-      .join("");
+      .join("") || `<li class="news-meta">No recent news.</li>`;
 
-    section.innerHTML = `
+    const badge = q.live
+      ? `<span class="src-badge live" title="${q.note || "Live data"}">LIVE</span>`
+      : `<span class="src-badge demo" title="${q.note || "Demo data"}">DEMO</span>`;
+
+    return `
       <div class="stock-head">
         <div class="stock-id">
-          <h2 class="stock-sym">${q.symbol}</h2>
-          <span class="stock-name">${q.name}${q.sector !== "—" ? " · " + q.sector : ""}</span>
+          <h2 class="stock-sym">${q.symbol} ${badge}</h2>
+          <span class="stock-name">${escapeHtml(q.name)}${q.sector && q.sector !== "—" ? " · " + escapeHtml(q.sector) : ""}</span>
         </div>
         <div class="stock-quote">
-          <span class="stock-price">${fmtPrice(q.price)}</span>
+          <span class="stock-price">${dash(q.price, fmtPrice)}</span>
           <span class="chip ${up ? "up" : "down"}">${up ? "▲" : "▼"} ${fmtSigned(q.change)} (${fmtPct(q.changePct)})</span>
         </div>
         <button class="stock-remove btn btn-icon" title="Remove ${q.symbol}" aria-label="Remove ${q.symbol}">✕</button>
@@ -181,27 +226,30 @@
           <ul class="news-list">${newsItems}</ul>
         </div>
       </div>`;
+  }
 
-    // chart (re-rendered on range change)
-    const host = section.querySelector(".chart-host");
+  function wireSection(el, symbol) {
+    const q = sectionData[symbol];
+    const host = el.querySelector(".chart-host");
     drawChart(host, q, ranges[symbol]);
-
-    section.querySelectorAll(".range-tab").forEach((tab) => {
+    el.querySelectorAll(".range-tab").forEach((tab) => {
       tab.addEventListener("click", () => {
         ranges[symbol] = Number(tab.dataset.days);
-        section.querySelectorAll(".range-tab").forEach((t) => t.classList.remove("active"));
+        el.querySelectorAll(".range-tab").forEach((t) => t.classList.remove("active"));
         tab.classList.add("active");
         drawChart(host, q, ranges[symbol]);
       });
     });
-    section.querySelector(".stock-remove").addEventListener("click", () => removeTicker(symbol));
-
-    return section;
+    el.querySelector(".stock-remove").addEventListener("click", () => removeTicker(symbol));
   }
 
   function drawChart(host, q, days) {
     const sliced = MockData.sliceSeries(q.series, days);
     const closes = sliced.map((d) => d.close);
+    if (closes.length < 2) {
+      host.innerHTML = `<div class="loading-row">Not enough data to chart.</div>`;
+      return;
+    }
     const rangeUp = closes[closes.length - 1] >= closes[0];
     const pct = ((closes[closes.length - 1] - closes[0]) / closes[0]) * 100;
     host.innerHTML =
@@ -221,6 +269,22 @@
     });
   }
 
+  function escapeHtml(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])
+    );
+  }
+
+  /* ---------- mode chrome ---------- */
+  function updateModeChrome() {
+    const live = DataSource.isLive();
+    els.modeBadge.textContent = live ? "LIVE DATA" : "DEMO DATA";
+    els.modeBadge.className = "badge " + (live ? "badge-live" : "");
+    els.footerNote.textContent = live
+      ? "Live data via Alpha Vantage (cached; free-tier limits apply)."
+      : "Prices are randomly simulated — not real market data.";
+  }
+
   /* ---------- mutations ---------- */
   function addTicker(raw) {
     const sym = String(raw || "").trim().toUpperCase().replace(/[^A-Z.]/g, "");
@@ -232,13 +296,17 @@
     }
     tickers.push(sym);
     saveTickers();
-    render();
+    const el = buildShell(sym);
+    els.empty.hidden = true;
+    els.stack.appendChild(el);
+    fillSection(el, sym);
     els.input.value = "";
-    els.stack.querySelector(`[data-symbol="${sym}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
   }
   function removeTicker(sym) {
     tickers = tickers.filter((t) => t !== sym);
     delete ranges[sym];
+    delete sectionData[sym];
     saveTickers();
     render();
   }
@@ -267,6 +335,35 @@
     addTicker(els.input.value);
   });
   els.themeToggle.addEventListener("click", toggleTheme);
+
+  els.refreshBtn.addEventListener("click", () => {
+    DataSource.clearCache();
+    render();
+  });
+
+  els.settingsBtn.addEventListener("click", () => {
+    const willShow = els.settingsPanel.hidden;
+    els.settingsPanel.hidden = !willShow;
+    if (willShow) {
+      els.apikeyInput.value = DataSource.getApiKey();
+      els.apikeyInput.focus();
+    }
+  });
+
+  els.apikeyForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    DataSource.setApiKey(els.apikeyInput.value);
+    DataSource.clearCache();
+    els.settingsPanel.hidden = true;
+    render();
+  });
+  els.apikeyClear.addEventListener("click", () => {
+    DataSource.setApiKey("");
+    DataSource.clearCache();
+    els.apikeyInput.value = "";
+    els.settingsPanel.hidden = true;
+    render();
+  });
 
   /* ---------- boot ---------- */
   initTheme();
