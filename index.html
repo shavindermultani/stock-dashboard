@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Watchlist — Stock Dashboard</title>
+  <meta name="description" content="A simple personal stock watchlist dashboard." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <h1>Watchlist</h1>
+      <span class="badge" title="Prices are simulated for demo purposes">DEMO DATA</span>
+    </div>
+    <div class="topbar-actions">
+      <form id="add-form" class="add-form" autocomplete="off">
+        <input id="ticker-input" type="text" placeholder="Add ticker (e.g. NVDA)"
+               maxlength="6" aria-label="Ticker symbol" />
+        <button type="submit" class="btn btn-primary">Add</button>
+      </form>
+      <button id="theme-toggle" class="btn btn-icon" title="Toggle theme" aria-label="Toggle theme">◐</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="stack" class="stack" aria-live="polite"></div>
+
+    <div id="empty" class="empty">
+      <div class="empty-art">📈</div>
+      <h2>No stocks yet</h2>
+      <p>Add a ticker above to start your dashboard.</p>
+      <div class="empty-suggestions" id="suggestions"></div>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <span>Prices are randomly simulated — not real market data.</span>
+  </footer>
+
+  <script src="mock-data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
